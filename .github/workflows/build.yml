@@ -1,27 +1,99 @@
-name: Build Blacky VPN from ZIP
+name: BLACKY VPN 1 - Backend Build
+
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+push:
+branches:
+- main
+workflow_dispatch:
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Décompresser le ZIP
-        run: |
-          unzip -q BlackyVPN.zip
-          ls BlackyVPN
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - name: Accepter les licences Android
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.9" }
-      - name: Compiler l'APK
-        working-directory: BlackyVPN
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BlackyVPN-apk
-          path: BlackyVPN/app/build/outputs/apk/debug/app-debug.apk
+build:
+name: Extract, install and test BLACKY VPN
+runs-on: ubuntu-latest
+
+services:
+  postgres:
+    image: postgres:16
+    env:
+      POSTGRES_USER: blacky
+      POSTGRES_PASSWORD: blacky
+      POSTGRES_DB: blacky
+    ports:
+      - 5432:5432
+    options: >-
+      --health-cmd "pg_isready -U blacky -d blacky"
+      --health-interval 5s
+      --health-timeout 5s
+      --health-retries 10
+
+steps:
+  - name: Download repository
+    uses: actions/checkout@v4
+
+  - name: Install ZIP tools
+    run: sudo apt-get update && sudo apt-get install -y unzip
+
+  - name: Extract BLACKYVPN1.zip
+    run: |
+      if [ ! -f "BlackyVPN1.zip" ]; then
+        echo "ERREUR : BlackyVPN1.zip introuvable dans le dépôt."
+        ls -la
+        exit 1
+      fi
+
+      mkdir -p extracted
+      unzip -q BlackyVPN1.zip -d extracted
+
+      echo "Contenu extrait :"
+      find extracted -maxdepth 3 -type f | head -100
+
+  - name: Locate backend project
+    run: |
+      API_DIR=$(find extracted -type f -path '*/api/package.json' | head -n 1 | xargs -r dirname)
+
+      if [ -z "$API_DIR" ]; then
+        echo "ERREUR : api/package.json introuvable."
+        exit 1
+      fi
+
+      echo "API_DIR=$API_DIR" >> "$GITHUB_ENV"
+      echo "Backend trouvé : $API_DIR"
+
+  - name: Setup Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 22
+      cache: ''
+
+  - name: Install backend dependencies
+    working-directory: ${{ env.API_DIR }}
+    run: npm install
+
+  - name: Check TypeScript
+    working-directory: ${{ env.API_DIR }}
+    run: npx tsc --noEmit
+
+  - name: Run backend tests
+    working-directory: ${{ env.API_DIR }}
+    env:
+      DATABASE_URL: postgres://blacky:blacky@localhost:5432/blacky
+      NODE_ENV: test
+      RL_ACTIVATE: 1000
+      RL_LOGIN: 1000
+    run: npm test
+
+  - name: Build result
+    if: success()
+    run: echo "BLACKY VPN backend : vérifications et tests réussis."</run>
+
+  - name: Report failure
+    if: failure()
+    run: echo "Le workflow a échoué. Consulte les étapes précédentes pour identifier l'erreur."</WriteingBlock>
+
+À vérifier dans GitHub :
+
+1. Ton fichier ZIP doit être à la racine du dépôt et s'appeler exactement "BlackyVPN1.zip".
+2. Le workflow doit être enregistré dans ".github/workflows/".
+3. Enregistre, puis ouvre l'onglet Actions pour voir le résultat.
+
+Ce workflow teste le backend et sa connexion PostgreSQL. Il ne construit pas l'APK Android de BLACKY VPN 2.
