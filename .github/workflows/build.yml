@@ -14,7 +14,8 @@ jobs:
           ls BlackyVPN
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
+      - name: Accepter les licences Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Compiler l'APK
@@ -24,4 +25,3 @@ jobs:
         with:
           name: BlackyVPN-apk
           path: BlackyVPN/app/build/outputs/apk/debug/app-debug.apk
-          
