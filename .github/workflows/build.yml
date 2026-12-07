@@ -1,27 +1,25 @@
-name: Build Blacky VPN from ZIP
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+name: APK Android depuis le ZIP
+on: [workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      API_URL: ${{ vars.API_URL }}
     steps:
       - uses: actions/checkout@v4
-      - name: Décompresser le ZIP
-        run: |
-          unzip -q BlackyVPN.zip
-          ls BlackyVPN
+      - run: unzip -q blacky-vpn.zip
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - name: Accepter les licences Android
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - name: Compiler l'APK
-        working-directory: BlackyVPN
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+      - run: gradle assembleDebug --no-daemon
+        working-directory: blacky-vpn/android
+      - run: cp blacky-vpn/android/app/build/outputs/apk/debug/app-debug.apk BlackyVPN.apk
+      - uses: softprops/action-gh-release@v2
         with:
-          name: BlackyVPN-apk
-          path: BlackyVPN/app/build/outputs/apk/debug/app-debug.apk
+          tag_name: apk-${{ github.run_number }}
+          name: Blacky VPN APK ${{ github.run_number }}
+          files: BlackyVPN.apk
