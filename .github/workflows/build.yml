@@ -15,9 +15,6 @@ jobs:
     name: Build BLACKY VPN APK
     runs-on: ubuntu-latest
 
-    env:
-      API_URL: ${{ vars.API_URL }}
-
     steps:
       - name: Télécharger le dépôt
         uses: actions/checkout@v4
@@ -28,37 +25,39 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Installer Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accepter les licences Android
-        run: yes | sdkmanager --licenses || true
-
-      - name: Installer les composants Android
+      - name: Préparer Android SDK
         run: |
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Configurer Gradle 8.9
+      - name: Configurer Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Compiler BLACKY VPN
-        run: gradle assembleDebug --no-daemon
-        working-directory: android
+      - name: Vérifier le projet Android
+        run: |
+          test -f android/settings.gradle.kts
+          test -f android/app/build.gradle.kts
+          echo "Projet Android trouvé"
 
-      - name: Vérifier le fichier APK
+      - name: Compiler BLACKY VPN
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Vérifier APK
         run: |
           test -f android/app/build/outputs/apk/debug/app-debug.apk
           ls -lh android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Publier le fichier APK
+      - name: Publier APK
         uses: actions/upload-artifact@v4
         with:
           name: BLACKY-VPN-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+          
