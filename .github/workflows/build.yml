@@ -25,49 +25,59 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Trouver Android SDK
+      - name: Trouver le projet Android
         shell: bash
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager | sort -V | tail -n 1)
+          PROJECT_DIR=$(find . -type f \
+            -name settings.gradle.kts \
+            -not -path '*/.gradle/*' \
+            -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Projet Android introuvable"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Projet trouvé : $PROJECT_DIR"
+
+      - name: Trouver SDK Manager
+        shell: bash
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME" \
+            -type f -name sdkmanager | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERREUR: sdkmanager introuvable"
-            find "$ANDROID_HOME" -maxdepth 4 -type f
+            echo "SDK Manager introuvable"
             exit 1
           fi
 
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "SDK Manager trouvé: $SDKMANAGER"
+          echo "SDK Manager trouvé"
 
-      - name: Accepter les licences Android
-        shell: bash
+      - name: Accepter licences Android
         run: |
           yes | "$SDKMANAGER" --licenses || true
 
       - name: Installer Android SDK
         run: |
           "$SDKMANAGER" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Configurer Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Vérifier le projet
-        run: |
-          test -f android/settings.gradle.kts
-          test -f android/app/build.gradle.kts
-          echo "Projet Android trouvé"
+        with:
+          gradle-version: '8.9'
 
       - name: Compiler BLACKY VPN
-        working-directory: android
         run: gradle assembleDebug --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
 
       - name: Vérifier APK
         run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="${PROJECT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           ls -lh "$APK"
 
@@ -75,6 +85,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BLACKY-VPN-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
