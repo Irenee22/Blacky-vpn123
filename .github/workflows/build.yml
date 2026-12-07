@@ -3,8 +3,7 @@ name: APK Android BLACKY VPN
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +13,9 @@ jobs:
   build:
     name: Build BLACKY VPN APK
     runs-on: ubuntu-latest
+
+    env:
+      API_URL: ${{ vars.API_URL }}
 
     steps:
       - name: Télécharger le dépôt
@@ -25,27 +27,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Trouver le projet Android
-        shell: bash
+      - name: Décompresser le projet
         run: |
-          PROJECT_DIR=$(find . -type f \
-            -name settings.gradle.kts \
-            -not -path '*/.gradle/*' \
-            -printf '%h\n' | head -n 1)
+          test -f blacky-vpn.zip
+          mkdir -p extracted
+          unzip -o blacky-vpn.zip -d extracted
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Projet Android introuvable"
-            find . -maxdepth 4 -type f
-            exit 1
-          fi
+          PROJECT_DIR="extracted/blacky-vpn/android"
+
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Projet trouvé : $PROJECT_DIR"
 
-      - name: Trouver SDK Manager
+      - name: Trouver Android SDK Manager
         shell: bash
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" \
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
             -type f -name sdkmanager | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
@@ -56,7 +55,7 @@ jobs:
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "SDK Manager trouvé"
 
-      - name: Accepter licences Android
+      - name: Accepter les licences Android
         run: |
           yes | "$SDKMANAGER" --licenses || true
 
@@ -77,7 +76,7 @@ jobs:
 
       - name: Vérifier APK
         run: |
-          APK="${PROJECT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           ls -lh "$APK"
 
@@ -85,6 +84,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BLACKY-VPN-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/blacky-vpn/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+          
